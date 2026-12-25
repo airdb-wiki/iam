@@ -83,3 +83,11 @@ sequenceDiagram
 2. **防枚举与防爆破**：登录、找回密码接口统一错误提示（避免暴露账号是否存在），按 IP + 账号维度实施速率限制与渐进退避。
 3. **重放与劫持防护**：OAuth/OIDC 强制使用 `state`（防 CSRF）、`nonce`（防重放）、`PKCE`（防授权码截获）及严格精确匹配的 `redirect_uri` 白名单。
 4. **登出完整性**：区分单设备登出、全局所有设备登出以及联邦单点登出（OIDC Back-Channel / Front-Channel Logout）。
+
+---
+
+## 延伸阅读
+
+- [15. OAuth 2.0 / 2.1 与 OIDC 协议深度拆解](15-oauth2-oidc-deep-dive.md)（PAR / DPoP / Device Flow / Mix-Up 防护）
+- [16. Passkey / WebAuthn 与现代 MFA 工程实践](16-passkeys-and-mfa-engineering.md)（Synced vs Device-Bound Passkey、账号恢复与自适应风控）
+- [Runbook 01：JWKS 签名密钥常规轮换与紧急吊销](../runbooks/01-jwks-key-rotation.md)

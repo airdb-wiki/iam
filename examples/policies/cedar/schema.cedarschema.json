@@ -1,0 +1,93 @@
+{
+  "AirDB": {
+    "entityTypes": {
+      "Group": {
+        "memberOfTypes": []
+      },
+      "User": {
+        "memberOfTypes": ["Group"],
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "id": { "type": "String" },
+            "tenant_id": { "type": "String" },
+            "status": { "type": "String" }
+          }
+        }
+      },
+      "Document": {
+        "memberOfTypes": [],
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "tenant_id": { "type": "String" },
+            "owner_id": { "type": "String" },
+            "classification": { "type": "String" },
+            "archived": { "type": "Boolean" },
+            "editors": {
+              "type": "Set",
+              "element": { "type": "String" }
+            },
+            "viewers": {
+              "type": "Set",
+              "element": { "type": "String" }
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "document:view": {
+        "appliesTo": {
+          "principalTypes": ["User"],
+          "resourceTypes": ["Document"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": { "type": "Boolean" },
+              "actor_type": { "type": "String" },
+              "task_scopes": {
+                "type": "Set",
+                "element": { "type": "String" }
+              }
+            }
+          }
+        }
+      },
+      "document:edit": {
+        "appliesTo": {
+          "principalTypes": ["User"],
+          "resourceTypes": ["Document"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": { "type": "Boolean" },
+              "actor_type": { "type": "String" },
+              "task_scopes": {
+                "type": "Set",
+                "element": { "type": "String" }
+              }
+            }
+          }
+        }
+      },
+      "document:delete": {
+        "appliesTo": {
+          "principalTypes": ["User"],
+          "resourceTypes": ["Document"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": { "type": "Boolean" },
+              "actor_type": { "type": "String" },
+              "task_scopes": {
+                "type": "Set",
+                "element": { "type": "String" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

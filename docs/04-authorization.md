@@ -65,3 +65,11 @@ flowchart LR
 ### 4. 鉴权性能与一致性权衡
 - **本地缓存与版本号**：在服务/网关侧缓存策略与角色映射，通过事件总线推送变更；敏感变更（如降权、移出租户）可通过版本戳（Zookie / Snapshot Token）保证“写后立即可见（Read-Your-Writes）”。
 - **禁止将全量细粒度权限塞进 JWT**：JWT 过大会撑爆 HTTP Header，且权限撤销无法即时生效。JWT 应只携带轻量身份声明（`sub`、`tid`、`scope`），细粒度授权由 PDP 动态评估。
+
+---
+
+## 延伸阅读
+
+- [17. 策略即代码（Policy-as-Code）实战](17-policy-as-code-and-dsl.md)（OpenFGA / AWS Cedar / OPA Rego 同场景对比）
+- [策略样例与单测代码](../examples/README.md)（OpenFGA 模型、Cedar 策略与 Rego 单元测试）
+- [08. API 契约与业务接入指南](08-api-and-integration.md)（`Check` / `BatchCheck` / `ListObjects` 接口契约）

@@ -64,3 +64,13 @@ IAM 既是安全防线的第一道门，也是攻击者最优先攻击的高价�
 - **账号最小留存与隐私保护（GDPR）**：明确用户注销时 PII 数据的删除/脱敏策略，同时在不保留个人敏感信息的前提下维持安全审计链完整性。
 - **全员强认证基线**：对管理员、生产环境访问、代码仓库与云控制台强制启用抗钓鱼 MFA。
 - **可证明的控制有效性**：合规不仅是“做了安全措施”，还需要能随时导出**某时间点谁拥有哪些权限**以及**历次权限变更的审批与复核证据**。
+
+---
+
+## 延伸阅读
+
+- [19. IAM 威胁建模（STRIDE）与红蓝攻防手册](19-threat-modeling-and-red-team.md)
+- [20. IAM 测试体系、安全回归与性能压测指南](20-testing-and-benchmarking.md)
+- [Runbook 02：账号接管与凭证泄露应急响应](../runbooks/02-incident-account-takeover.md)
+- [Runbook 03：外部 IdP 宕机与 Break-glass 破冰 SOP](../runbooks/03-idp-outage-and-breakglass.md)
+- [Checklist 01：企业大客户安全评审 IAM 自查表](../checklists/enterprise-security-review.md)

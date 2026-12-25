@@ -64,3 +64,12 @@ flowchart LR
 | **3. 严格作用域与有效期** | 禁止颁发无过期时间、全租户 Admin 权限的 API Key；强制选择最小 Scope 与资源范围，并支持双密钥平滑轮换。 |
 | **4. 区分主体与委派（Delegation / On-Behalf-Of）** | 当微服务或 **AI Agent** 代表某个用户执行操作时，凭证需同时表达“**执行者（Actor）**”与“**被代表者（Subject）**”（参考 RFC 8693 OAuth 2.0 Token Exchange），且最终权限为 **用户权限 ∩ Agent 授权边界** 的交集，防止越权代操作（Confused Deputy）。 |
 | **5. 自动休眠与回收** | 统计每个凭证的 `last_used_at` 与调用来源 IP，对超过 N 天（如 90 天）未使用的 API Key 自动告警、禁用并归档。 |
+
+---
+
+## 延伸阅读
+
+- [09. B2B 企业级多租户实战](09-b2b-multi-tenancy.md)（域名认领、BYO IdP 自助配置与账号合并防接管）
+- [10. AI Agent 身份与授权专题](10-agentic-iam.md)（RFC 8693 链式委派、权限交集与 Human-in-the-Loop）
+- [18. 云原生工作负载身份与零信任实践](18-workload-identity-and-zero-trust.md)（K8s OIDC / GitHub Actions OIDC / SPIFFE）
+- [SCIM 2.0 属性映射与主流企业 IdP 兼容指南](../specs/scim/scim-2.0-mapping.md)

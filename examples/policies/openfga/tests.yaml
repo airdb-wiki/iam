@@ -1,0 +1,86 @@
+name: Multi-Tenant Document Collaboration Authorization Tests
+model_file: ./model.fga
+
+tuples:
+  # 租户与成员
+  - user: user:alice
+    relation: admin
+    object: tenant:acme
+  - user: user:bob
+    relation: member
+    object: tenant:acme
+  - user: user:carol
+    relation: member
+    object: tenant:acme
+  - user: user:eve
+    relation: admin
+    object: tenant:other_corp
+
+  # 群组
+  - user: user:bob
+    relation: member
+    object: group:eng
+
+  # 文件夹与文档层级
+  - user: tenant:acme
+    relation: tenant
+    object: folder:root
+  - user: group:eng#member
+    relation: editor
+    object: folder:root
+  - user: folder:root
+    relation: parent
+    object: folder:sub
+  - user: tenant:acme
+    relation: tenant
+    object: folder:sub
+
+  - user: tenant:acme
+    relation: tenant
+    object: document:spec_1
+  - user: folder:sub
+    relation: parent
+    object: document:spec_1
+  - user: user:carol
+    relation: owner
+    object: document:spec_1
+
+  # 跨租户错误共享测试（模拟误把 eve 分享进文档，但 eve 不是 acme 成员）
+  - user: user:eve
+    relation: viewer
+    object: document:spec_1
+
+tests:
+  - name: 层级继承与租户隔离校验
+    check:
+      # Alice 是租户管理员 -> 可查看/编辑/删除
+      - user: user:alice
+        object: document:spec_1
+        assertions:
+          can_view: true
+          can_edit: true
+          can_delete: true
+
+      # Bob 通过 group:eng 继承 folder:root -> folder:sub -> document:spec_1 的编辑权，但不可删除
+      - user: user:bob
+        object: document:spec_1
+        assertions:
+          can_view: true
+          can_edit: true
+          can_delete: false
+
+      # Carol 是文档 Owner -> 全部允许
+      - user: user:carol
+        object: document:spec_1
+        assertions:
+          can_view: true
+          can_edit: true
+          can_delete: true
+
+      # Eve 即使被直接加入了 viewer，但不是 tenant:acme 成员 -> 强租户隔离拦截
+      - user: user:eve
+        object: document:spec_1
+        assertions:
+          can_view: false
+          can_edit: false
+          can_delete: false

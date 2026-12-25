@@ -1,0 +1,597 @@
+openapi: 3.1.0
+info:
+  title: AirDB IAM Core API
+  version: 1.0.0
+  summary: 统一身份认证（AuthN）、访问授权（AuthZ PDP）与多租户治理控制面接口契约
+  description: |
+    本规范定义生产级 IAM 系统的标准对外接口，涵盖：
+    - OIDC / OAuth 2.0 发现与令牌端点
+    - 高并发数据面 PDP 鉴权端点（Check / BatchCheck / ListObjects）
+    - 控制面租户成员、自定义角色、API Key 与审计日志查询接口
+    所有错误响应遵循 RFC 9457 (Problem Details for HTTP APIs)。
+
+servers:
+  - url: https://iam.example.com
+    description: Production IAM Endpoint
+
+tags:
+  - name: OIDC & OAuth2
+    description: 标准身份认证、令牌签发、交换与吊销端点
+  - name: AuthZ PDP
+    description: 数据面低延迟鉴权决策接口（通常走内网 gRPC/HTTPS）
+  - name: Control Plane
+    description: 多租户身份、角色、凭证与审计治理管理面接口
+
+security:
+  - bearerAuth: []
+
+paths:
+  /.well-known/openid-configuration:
+    get:
+      tags: [OIDC & OAuth2]
+      summary: 获取 OIDC 发现元数据
+      security: []
+      responses:
+        '200':
+          description: OIDC Provider Configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issuer, authorization_endpoint, token_endpoint, jwks_uri]
+                properties:
+                  issuer:
+                    type: string
+                    format: uri
+                  authorization_endpoint:
+                    type: string
+                    format: uri
+                  token_endpoint:
+                    type: string
+                    format: uri
+                  jwks_uri:
+                    type: string
+                    format: uri
+                  revocation_endpoint:
+                    type: string
+                    format: uri
+                  code_challenge_methods_supported:
+                    type: array
+                    items:
+                      type: string
+                    example: ["S256"]
+
+  /.well-known/jwks.json:
+    get:
+      tags: [OIDC & OAuth2]
+      summary: 获取验签公钥集合（JWKS）
+      security: []
+      responses:
+        '200':
+          description: JSON Web Key Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      required: [kty, kid, use, alg]
+                      properties:
+                        kty:
+                          type: string
+                          example: OKP
+                        kid:
+                          type: string
+                          example: key_2026_12_a
+                        use:
+                          type: string
+                          example: sig
+                        alg:
+                          type: string
+                          example: EdDSA
+
+  /oauth2/token:
+    post:
+      tags: [OIDC & OAuth2]
+      summary: 签发、刷新或交换令牌（含 RFC 8693 Token Exchange）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type:
+                  type: string
+                  enum:
+                    - authorization_code
+                    - refresh_token
+                    - client_credentials
+                    - urn:ietf:params:oauth:grant-type:token-exchange
+                code:
+                  type: string
+                code_verifier:
+                  type: string
+                redirect_uri:
+                  type: string
+                  format: uri
+                refresh_token:
+                  type: string
+                scope:
+                  type: string
+                audience:
+                  type: string
+                subject_token:
+                  type: string
+                  description: RFC 8693 被代表主体令牌
+                actor_token:
+                  type: string
+                  description: RFC 8693 实际执行者（如 AI Agent / 微服务）令牌
+      responses:
+        '200':
+          description: Token Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/ProblemError'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+
+  /oauth2/revoke:
+    post:
+      tags: [OIDC & OAuth2]
+      summary: 主动吊销令牌（RFC 7009）
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                token_type_hint:
+                  type: string
+                  enum: [access_token, refresh_token]
+      responses:
+        '200':
+          description: 吊销已受理（按 RFC 7009，对无效令牌同样返回 200 避免探测）
+
+  /v1/authz/check:
+    post:
+      tags: [AuthZ PDP]
+      summary: 单次细粒度鉴权判定
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthzCheckRequest'
+      responses:
+        '200':
+          description: 鉴权判定结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthzCheckResponse'
+        '400':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/authz/batch-check:
+    post:
+      tags: [AuthZ PDP]
+      summary: 批量鉴权判定（单次往返校验多个动作/资源）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, principal, checks]
+              properties:
+                tenant_id:
+                  type: string
+                principal:
+                  $ref: '#/components/schemas/PrincipalRef'
+                context:
+                  $ref: '#/components/schemas/AuthzContext'
+                checks:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [correlation_id, action, resource]
+                    properties:
+                      correlation_id:
+                        type: string
+                      action:
+                        type: string
+                      resource:
+                        $ref: '#/components/schemas/ResourceRef'
+      responses:
+        '200':
+          description: 批量鉴权结果映射
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: object
+                    additionalProperties:
+                      $ref: '#/components/schemas/AuthzCheckResponse'
+
+  /v1/authz/list-objects:
+    post:
+      tags: [AuthZ PDP]
+      summary: 反向查询主体有权访问的资源 ID 集合
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, principal, action, resource_type]
+              properties:
+                tenant_id:
+                  type: string
+                principal:
+                  $ref: '#/components/schemas/PrincipalRef'
+                action:
+                  type: string
+                resource_type:
+                  type: string
+                consistency_token:
+                  type: string
+                limit:
+                  type: integer
+                  default: 100
+                  maximum: 1000
+      responses:
+        '200':
+          description: 有权访问的对象 ID 列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object_ids]
+                properties:
+                  object_ids:
+                    type: array
+                    items:
+                      type: string
+                  next_cursor:
+                    type: string
+
+  /v1/tenants/{tenant_id}/roles:
+    post:
+      tags: [Control Plane]
+      summary: 在租户内创建自定义角色
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, permissions]
+              properties:
+                name:
+                  type: string
+                  example: billing-auditor
+                description:
+                  type: string
+                permissions:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                  example: ["billing:read", "audit:export"]
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '403':
+          $ref: '#/components/responses/ProblemError'
+
+  /v1/tenants/{tenant_id}/api-keys:
+    post:
+      tags: [Control Plane]
+      summary: 签发受限作用域与有效期的 API Key（明文仅返回一次）
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identity_id, label, scopes, expires_in_days]
+              properties:
+                identity_id:
+                  type: string
+                label:
+                  type: string
+                scopes:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                expires_in_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+      responses:
+        '201':
+          description: 创建成功（plaintext_secret 仅此一次返回）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, key_prefix, plaintext_secret, expires_at]
+                properties:
+                  id:
+                    type: string
+                  key_prefix:
+                    type: string
+                    example: airdb_live_9f3a
+                  plaintext_secret:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+
+  /v1/tenants/{tenant_id}/audit-logs:
+    get:
+      tags: [Control Plane]
+      summary: 查询租户审计日志
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: actor_id
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+      responses:
+        '200':
+          description: 审计日志分页列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+                  next_cursor:
+                    type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    TenantId:
+      name: tenant_id
+      in: path
+      required: true
+      schema:
+        type: string
+        example: tnt_01JABC
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    ProblemError:
+      description: RFC 9457 Problem Details Error
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [type, title, status]
+            properties:
+              type:
+                type: string
+                format: uri
+              title:
+                type: string
+              status:
+                type: integer
+              detail:
+                type: string
+              code:
+                type: string
+              trace_id:
+                type: string
+
+  schemas:
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [Bearer, DPoP]
+        expires_in:
+          type: integer
+          example: 900
+        refresh_token:
+          type: string
+        id_token:
+          type: string
+        scope:
+          type: string
+
+    PrincipalRef:
+      type: object
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [human, service_account, ai_agent]
+        id:
+          type: string
+          example: usr_01JXYZ
+        actor:
+          type: object
+          description: 委派执行者（如 AI Agent / 微服务）
+          required: [type, id]
+          properties:
+            type:
+              type: string
+              enum: [service_account, ai_agent]
+            id:
+              type: string
+
+    ResourceRef:
+      type: object
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          example: document
+        id:
+          type: string
+          example: doc_42
+        attributes:
+          type: object
+          additionalProperties: true
+
+    AuthzContext:
+      type: object
+      properties:
+        ip:
+          type: string
+        mfa_verified:
+          type: boolean
+        auth_time:
+          type: integer
+        task_scopes:
+          type: array
+          items:
+            type: string
+        consistency_token:
+          type: string
+
+    AuthzCheckRequest:
+      type: object
+      required: [tenant_id, principal, action, resource]
+      properties:
+        tenant_id:
+          type: string
+        principal:
+          $ref: '#/components/schemas/PrincipalRef'
+        action:
+          type: string
+          example: document:update
+        resource:
+          $ref: '#/components/schemas/ResourceRef'
+        context:
+          $ref: '#/components/schemas/AuthzContext'
+
+    AuthzCheckResponse:
+      type: object
+      required: [decision, decision_id]
+      properties:
+        decision:
+          type: string
+          enum: [allow, deny, require_approval]
+        reason:
+          type: string
+        decision_id:
+          type: string
+
+    Role:
+      type: object
+      required: [id, name, permissions, version]
+      properties:
+        id:
+          type: string
+        tenant_id:
+          type: string
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        version:
+          type: integer
+
+    AuditEvent:
+      type: object
+      required: [id, occurred_at, actor_id, actor_type, action, outcome]
+      properties:
+        id:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        tenant_id:
+          type: string
+        actor_id:
+          type: string
+        actor_type:
+          type: string
+        impersonator_id:
+          type: string
+        action:
+          type: string
+        resource_type:
+          type: string
+        resource_id:
+          type: string
+        outcome:
+          type: string
+          enum: [success, denied, failure]
+        reason_code:
+          type: string
+        trace_id:
+          type: string
